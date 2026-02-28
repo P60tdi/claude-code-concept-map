@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Claude Code · Plugin System Concept Map</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=JetBrains+Mono:ital,wght@0,300;0,400;0,600;1,300&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0f;
+    --bg2: #0f0f18;
+    --surface: #13131e;
+    --border: #1e1e30;
+    --border-bright: #2a2a45;
+    --text: #e8e8f0;
+    --text-dim: #6b6b90;
+    --text-faint: #3a3a55;
+
+    --plugin: #ff6b35;
+    --plugin-glow: rgba(255, 107, 53, 0.25);
+    --skill: #00d4aa;
+    --skill-glow: rgba(0, 212, 170, 0.25);
+    --agent: #7b61ff;
+    --agent-glow: rgba(123, 97, 255, 0.25);
+    --hook: #ffd166;
+    --hook-glow: rgba(255, 209, 102, 0.25);
+    --mcp: #ef4444;
+    --mcp-glow: rgba(239, 68, 68, 0.25);
+    --marketplace: #06b6d4;
+    --marketplace-glow: rgba(6, 182, 212, 0.25);
+    --command: #a78bfa;
+    --command-glow: rgba(167, 139, 250, 0.25);
+  }
+
+  html, body {
+    width: 100%; height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    overflow: hidden;
+  }
+
+  /* ─── Header ──────────────────────────────────────────── */
+  header {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 32px;
+    background: rgba(10, 10, 15, 0.85);
+    backdrop-filter: blur(20px);
+    border-bottom: 1px solid var(--border);
+  }
+  .logo {
+    display: flex; align-items: center; gap: 12px;
+  }
+  .logo-icon {
+    width: 32px; height: 32px;
+    background: var(--plugin);
+    clip-path: polygon(20% 0%, 80% 0%, 100% 20%, 100% 80%, 80% 100%, 20% 100%, 0% 80%, 0% 20%);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px;
+    animation: pulse-icon 3s ease-in-out infinite;
+  }
+  @keyframes pulse-icon {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.7; }
+  }
+  .logo-text {
+    font-size: 15px; font-weight: 700; letter-spacing: 0.05em;
+    color: var(--text);
+  }
+  .logo-sub {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px; color: var(--text-dim); letter-spacing: 0.15em;
+  }
+  .header-hint {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; color: var(--text-dim);
+    border: 1px solid var(--border);
+    padding: 6px 14px; border-radius: 4px;
+    letter-spacing: 0.05em;
+  }
+
+  /* ─── Canvas ──────────────────────────────────────────── */
+  #canvas-wrap {
+    position: fixed; inset: 0;
+    padding-top: 65px;
+    overflow: hidden;
+    cursor: grab;
+  }
+  #canvas-wrap:active { cursor: grabbing; }
+  #canvas {
+    position: absolute;
+    width: 3000px; height: 2000px;
+    transform-origin: 0 0;
+  }
+
+  /* Background grid */
+  #canvas::before {
+    content: '';
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(var(--border) 1px, transparent 1px),
+      linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 60px 60px;
+    opacity: 0.3;
+  }
+
+  /* ─── SVG connections ──────────────────────────────────── */
+  #connections {
+    position: absolute; inset: 0; pointer-events: none;
+  }
+
+  /* ─── Nodes ───────────────────────────────────────────── */
+  .node {
+    position: absolute;
+    border: 1px solid var(--border-bright);
+    background: var(--surface);
+    border-radius: 12px;
+    cursor: pointer;
+    transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+    user-select: none;
+  }
+  .node:hover {
+    transform: translateY(-4px) scale(1.02);
+    z-index: 50;
+  }
+  .node.active {
+    z-index: 60;
+  }
+
+  .node-inner {
+    padding: 20px 24px;
+  }
+
+  .node-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px; letter-spacing: 0.12em; font-weight: 600;
+    padding: 3px 8px; border-radius: 3px;
+    margin-bottom: 10px;
+    text-transform: uppercase;
+  }
+  .node-badge .dot {
+    width: 5px; height: 5px; border-radius: 50%;
+    background: currentColor; opacity: 0.8;
+  }
+
+  .node-title {
+    font-size: 18px; font-weight: 800; letter-spacing: -0.01em;
+    line-height: 1.2; margin-bottom: 8px;
+  }
+
+  .node-desc {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; line-height: 1.6;
+    color: var(--text-dim);
+    max-width: 260px;
+  }
+
+  .node-tags {
+    display: flex; flex-wrap: wrap; gap: 5px;
+    margin-top: 14px;
+  }
+  .tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px; padding: 2px 7px;
+    border-radius: 2px;
+    border: 1px solid var(--border-bright);
+    color: var(--text-dim);
+    letter-spacing: 0.06em;
+  }
+
+  .node-divider {
+    height: 1px; background: var(--border);
+    margin: 14px 0;
+  }
+
+  .node-example {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px; color: var(--text-faint);
+    font-style: italic;
+    line-height: 1.5;
+  }
+  .node-example span {
+    color: var(--text-dim);
+    font-style: normal;
+  }
+
+  /* Per-concept color schemes */
+  .node-plugin  { border-color: var(--plugin); box-shadow: 0 0 40px var(--plugin-glow), 0 0 0 1px rgba(255,107,53,.1); }
+  .node-plugin:hover { box-shadow: 0 12px 60px var(--plugin-glow), 0 0 0 1px rgba(255,107,53,.3); }
+  .node-plugin .node-title { color: var(--plugin); }
+  .badge-plugin { background: var(--plugin-glow); color: var(--plugin); }
+
+  .node-skill   { border-color: var(--skill); box-shadow: 0 0 40px var(--skill-glow); }
+  .node-skill:hover { box-shadow: 0 12px 60px var(--skill-glow), 0 0 0 1px rgba(0,212,170,.3); }
+  .node-skill .node-title { color: var(--skill); }
+  .badge-skill { background: var(--skill-glow); color: var(--skill); }
+
+  .node-agent   { border-color: var(--agent); box-shadow: 0 0 40px var(--agent-glow); }
+  .node-agent:hover { box-shadow: 0 12px 60px var(--agent-glow), 0 0 0 1px rgba(123,97,255,.3); }
+  .node-agent .node-title { color: var(--agent); }
+  .badge-agent { background: var(--agent-glow); color: var(--agent); }
+
+  .node-hook    { border-color: var(--hook); box-shadow: 0 0 40px var(--hook-glow); }
+  .node-hook:hover { box-shadow: 0 12px 60px var(--hook-glow), 0 0 0 1px rgba(255,209,102,.3); }
+  .node-hook .node-title { color: var(--hook); }
+  .badge-hook { background: var(--hook-glow); color: var(--hook); }
+
+  .node-mcp     { border-color: var(--mcp); box-shadow: 0 0 40px var(--mcp-glow); }
+  .node-mcp:hover { box-shadow: 0 12px 60px var(--mcp-glow), 0 0 0 1px rgba(239,68,68,.3); }
+  .node-mcp .node-title { color: var(--mcp); }
+  .badge-mcp { background: var(--mcp-glow); color: var(--mcp); }
+
+  .node-marketplace { border-color: var(--marketplace); box-shadow: 0 0 40px var(--marketplace-glow); }
+  .node-marketplace:hover { box-shadow: 0 12px 60px var(--marketplace-glow), 0 0 0 1px rgba(6,182,212,.3); }
+  .node-marketplace .node-title { color: var(--marketplace); }
+  .badge-marketplace { background: var(--marketplace-glow); color: var(--marketplace); }
+
+  .node-command { border-color: var(--command); box-shadow: 0 0 40px var(--command-glow); }
+  .node-command:hover { box-shadow: 0 12px 60px var(--command-glow), 0 0 0 1px rgba(167,139,250,.3); }
+  .node-command .node-title { color: var(--command); }
+  .badge-command { background: var(--command-glow); color: var(--command); }
+
+  /* ─── Detail Panel ────────────────────────────────────── */
+  #panel {
+    position: fixed; right: 0; top: 65px; bottom: 0;
+    width: 360px;
+    background: rgba(13, 13, 24, 0.92);
+    backdrop-filter: blur(30px);
+    border-left: 1px solid var(--border);
+    padding: 32px;
+    transform: translateX(100%);
+    transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+    overflow-y: auto;
+    z-index: 200;
+  }
+  #panel.open { transform: translateX(0); }
+
+  #panel-close {
+    position: absolute; top: 20px; right: 20px;
+    width: 28px; height: 28px;
+    background: var(--border);
+    border: none; border-radius: 4px;
+    color: var(--text-dim);
+    cursor: pointer; font-size: 16px;
+    display: flex; align-items: center; justify-content: center;
+    transition: background 0.2s;
+  }
+  #panel-close:hover { background: var(--border-bright); color: var(--text); }
+
+  #panel-badge {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px; letter-spacing: 0.15em;
+    padding: 4px 10px; border-radius: 4px;
+    display: inline-block; margin-bottom: 16px;
+  }
+  #panel-title {
+    font-size: 28px; font-weight: 800; letter-spacing: -0.02em;
+    margin-bottom: 12px;
+    line-height: 1.1;
+  }
+  #panel-body {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11.5px; line-height: 1.8;
+    color: var(--text-dim);
+    margin-bottom: 24px;
+  }
+  .panel-section-title {
+    font-size: 11px; font-weight: 700; letter-spacing: 0.12em;
+    text-transform: uppercase; color: var(--text-faint);
+    margin-bottom: 10px; margin-top: 24px;
+  }
+  .panel-list {
+    list-style: none;
+  }
+  .panel-list li {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; color: var(--text-dim);
+    padding: 6px 0;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: flex-start; gap: 8px;
+    line-height: 1.5;
+  }
+  .panel-list li::before {
+    content: '→';
+    color: var(--text-faint);
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+  .panel-code {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 12px 14px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: #a8b4d0;
+    line-height: 1.7;
+    margin-top: 8px;
+  }
+  .panel-code .kw { color: var(--skill); }
+  .panel-code .str { color: var(--hook); }
+  .panel-code .cmt { color: var(--text-faint); font-style: italic; }
+
+  .related-nodes {
+    display: flex; flex-wrap: wrap; gap: 6px;
+    margin-top: 8px;
+  }
+  .related-pill {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px; padding: 4px 10px;
+    border-radius: 20px; border: 1px solid var(--border-bright);
+    color: var(--text-dim); cursor: pointer;
+    transition: all 0.2s;
+  }
+  .related-pill:hover { border-color: currentColor; opacity: 0.9; }
+
+  /* ─── Legend ──────────────────────────────────────────── */
+  #legend {
+    position: fixed; left: 24px; bottom: 24px;
+    background: rgba(13, 13, 24, 0.85);
+    backdrop-filter: blur(20px);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 18px;
+    z-index: 100;
+  }
+  .legend-title {
+    font-size: 9px; font-weight: 700; letter-spacing: 0.15em;
+    text-transform: uppercase; color: var(--text-faint);
+    margin-bottom: 10px;
+  }
+  .legend-item {
+    display: flex; align-items: center; gap: 8px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px; color: var(--text-dim);
+    margin-bottom: 5px; cursor: pointer;
+    transition: color 0.2s;
+  }
+  .legend-item:hover { color: var(--text); }
+  .legend-dot {
+    width: 8px; height: 8px; border-radius: 2px;
+    flex-shrink: 0;
+  }
+
+  /* ─── Controls ────────────────────────────────────────── */
+  #controls {
+    position: fixed; right: 24px; bottom: 24px;
+    display: flex; flex-direction: column; gap: 6px;
+    z-index: 100;
+  }
+  .ctrl-btn {
+    width: 36px; height: 36px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text-dim);
+    font-size: 16px;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.2s;
+  }
+  .ctrl-btn:hover {
+    border-color: var(--border-bright);
+    color: var(--text);
+    background: var(--border);
+  }
+
+  /* Connections */
+  .conn-line {
+    stroke-dasharray: 6 4;
+    stroke-dashoffset: 0;
+    animation: dash 20s linear infinite;
+  }
+  @keyframes dash {
+    to { stroke-dashoffset: -200; }
+  }
+  .conn-solid {
+    animation: none;
+    stroke-dasharray: none;
+  }
+
+  /* Entry animation */
+  .node {
+    animation: node-enter 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  @keyframes node-enter {
+    from { opacity: 0; transform: scale(0.85) translateY(20px); }
+    to   { opacity: 1; transform: scale(1) translateY(0); }
+  }
+  .node:nth-child(1) { animation-delay: 0.0s; }
+  .node:nth-child(2) { animation-delay: 0.08s; }
+  .node:nth-child(3) { animation-delay: 0.16s; }
+  .node:nth-child(4) { animation-delay: 0.24s; }
+  .node:nth-child(5) { animation-delay: 0.32s; }
+  .node:nth-child(6) { animation-delay: 0.40s; }
+  .node:nth-child(7) { animation-delay: 0.48s; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">⬡</div>
+    <div>
+      <div class="logo-text">Claude Code</div>
+      <div class="logo-sub">Plugin System · Concept Map</div>
+    </div>
+  </div>
+  <div class="header-hint">Click nodes to explore · Drag to pan · Scroll to zoom</div>
+</header>
+
+<div id="canvas-wrap">
+  <div id="canvas">
+    <svg id="connections" width="3000" height="2000"></svg>
+
+    <!-- PLUGIN (central) -->
+    <div class="node node-plugin" id="n-plugin" style="left:1200px;top:600px;width:320px;"
+         data-id="plugin" data-x="1200" data-y="600" data-cx="1360" data-cy="700">
+      <div class="node-inner">
+        <div class="node-badge badge-plugin"><span class="dot"></span>container</div>
+        <div class="node-title">Plugin</div>
+        <div class="node-desc">The top-level package. Bundles Skills, Agents, Commands, Hooks, and MCP servers into one installable unit.</div>
+        <div class="node-tags">
+          <span class="tag">plugin.json</span>
+          <span class="tag">shareable</span>
+          <span class="tag">/plugin install</span>
+        </div>
+        <div class="node-divider"></div>
+        <div class="node-example"><span>my-plugin/</span><br>├── plugin.json<br>├── skills/<br>├── agents/<br>├── commands/<br>├── hooks/<br>└── mcp-servers/</div>
+      </div>
+    </div>
+
+    <!-- SKILL -->
+    <div class="node node-skill" id="n-skill" style="left:560px;top:300px;width:300px;"
+         data-id="skill" data-cx="710" data-cy="440">
+      <div class="node-inner">
+        <div class="node-badge badge-skill"><span class="dot"></span>auto-invoked</div>
+        <div class="node-title">Skill</div>
+        <div class="node-desc">Markdown context files loaded automatically by Claude when the task description matches. Always-on expertise injection.</div>
+        <div class="node-tags">
+          <span class="tag">SKILL.md</span>
+          <span class="tag">auto-match</span>
+          <span class="tag">context</span>
+        </div>
+        <div class="node-divider"></div>
+        <div class="node-example"><span>description:</span> Database migration<br>best practices. Auto-applied<br>when schema changes.</div>
+      </div>
+    </div>
+
+    <!-- AGENT / SUBAGENT -->
+    <div class="node node-agent" id="n-agent" style="left:560px;top:780px;width:300px;"
+         data-id="agent" data-cx="710" data-cy="920">
+      <div class="node-inner">
+        <div class="node-badge badge-agent"><span class="dot"></span>orchestrator</div>
+        <div class="node-title">Subagent</div>
+        <div class="node-desc">Explicitly invoked via @agent-name. Runs multi-step workflows in isolated contexts. Can spawn parallel tasks.</div>
+        <div class="node-tags">
+          <span class="tag">@name</span>
+          <span class="tag">Task tool</span>
+          <span class="tag">isolated</span>
+        </div>
+        <div class="node-divider"></div>
+        <div class="node-example">@code-reviewer, @pr-analyzer<br>@sql-migration-planner</div>
+      </div>
+    </div>
+
+    <!-- SLASH COMMAND -->
+    <div class="node node-command" id="n-command" style="left:1200px;top:200px;width:300px;"
+         data-id="command" data-cx="1350" data-cy="330">
+      <div class="node-inner">
+        <div class="node-badge badge-command"><span class="dot"></span>triggered</div>
+        <div class="node-title">Slash Command</div>
+        <div class="node-desc">User-triggered markdown shortcuts. Invoke repeatable workflows on demand. Namespaced to the plugin.</div>
+        <div class="node-tags">
+          <span class="tag">/plugin:cmd</span>
+          <span class="tag">on-demand</span>
+          <span class="tag">workflow</span>
+        </div>
+        <div class="node-divider"></div>
+        <div class="node-example">/deploy, /review-pr<br>/my-plugin:create-feature</div>
+      </div>
+    </div>
+
+    <!-- HOOK -->
+    <div class="node node-hook" id="n-hook" style="left:1880px;top:300px;width:300px;"
+         data-id="hook" data-cx="1880" data-cy="440">
+      <div class="node-inner">
+        <div class="node-badge badge-hook"><span class="dot"></span>lifecycle</div>
+        <div class="node-title">Hook</div>
+        <div class="node-desc">Event handlers at key workflow moments. Enforce rules, automate checks, or intercept tool calls before/after execution.</div>
+        <div class="node-tags">
+          <span class="tag">PreToolUse</span>
+          <span class="tag">PostToolUse</span>
+          <span class="tag">SessionStart</span>
+          <span class="tag">Stop</span>
+        </div>
+        <div class="node-divider"></div>
+        <div class="node-example">⚠️ Warn before writing<br>migration files without<br>rollback plan.</div>
+      </div>
+    </div>
+
+    <!-- MCP SERVER -->
+    <div class="node node-mcp" id="n-mcp" style="left:1880px;top:780px;width:300px;"
+         data-id="mcp" data-cx="1880" data-cy="920">
+      <div class="node-inner">
+        <div class="node-badge badge-mcp"><span class="dot"></span>protocol</div>
+        <div class="node-title">MCP Server</div>
+        <div class="node-desc">Model Context Protocol. Universal adapter connecting Claude to external systems — GitHub, DBs, APIs. Installed via plugin config.</div>
+        <div class="node-tags">
+          <span class="tag">tools</span>
+          <span class="tag">resources</span>
+          <span class="tag">.mcp.json</span>
+          <span class="tag">external</span>
+        </div>
+        <div class="node-divider"></div>
+        <div class="node-example">SQLite · GitHub · Linear<br>Rube MCP · Dataverse</div>
+      </div>
+    </div>
+
+    <!-- MARKETPLACE -->
+    <div class="node node-marketplace" id="n-marketplace" style="left:1200px;top:1050px;width:320px;"
+         data-id="marketplace" data-cx="1360" data-cy="1130">
+      <div class="node-inner">
+        <div class="node-badge badge-marketplace"><span class="dot"></span>distribution</div>
+        <div class="node-title">Marketplace</div>
+        <div class="node-desc">Git repository hosting curated plugins. Anyone can host one. The official Anthropic marketplace is the canonical source.</div>
+        <div class="node-tags">
+          <span class="tag">git repo</span>
+          <span class="tag">discovery</span>
+          <span class="tag">community</span>
+          <span class="tag">team-scoped</span>
+        </div>
+        <div class="node-divider"></div>
+        <div class="node-example">anthropic/claude-code<br>IndyDevDan marketplace<br>composio, YoungLeadersTech</div>
+      </div>
+    </div>
+
+    <!-- CLAUDE.md -->
+    <div class="node" id="n-memory" style="left:580px;top:560px;width:260px;border-color:#3a3a55;"
+         data-id="memory" data-cx="710" data-cy="680">
+      <div class="node-inner">
+        <div class="node-badge" style="background:rgba(255,255,255,.04);color:#6b6b90;"><span class="dot" style="background:#6b6b90"></span>memory</div>
+        <div class="node-title" style="color:#9090b8;font-size:16px;">CLAUDE.md</div>
+        <div class="node-desc">Project memory file. Always loaded. Sets conventions, constraints, and shared context for the session.</div>
+        <div class="node-tags">
+          <span class="tag">always-on</span>
+          <span class="tag">project context</span>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- #canvas -->
+</div><!-- #canvas-wrap -->
+
+<!-- Detail Panel -->
+<div id="panel">
+  <button id="panel-close">✕</button>
+  <div id="panel-badge"></div>
+  <div id="panel-title"></div>
+  <div id="panel-body"></div>
+  <div id="panel-details"></div>
+</div>
+
+<!-- Legend -->
+<div id="legend">
+  <div class="legend-title">Concept Types</div>
+  <div class="legend-item" onclick="focusNode('plugin')">
+    <div class="legend-dot" style="background:var(--plugin)"></div>Plugin (container)
+  </div>
+  <div class="legend-item" onclick="focusNode('skill')">
+    <div class="legend-dot" style="background:var(--skill)"></div>Skill (auto-invoked)
+  </div>
+  <div class="legend-item" onclick="focusNode('agent')">
+    <div class="legend-dot" style="background:var(--agent)"></div>Subagent (orchestrator)
+  </div>
+  <div class="legend-item" onclick="focusNode('command')">
+    <div class="legend-dot" style="background:var(--command)"></div>Slash Command
+  </div>
+  <div class="legend-item" onclick="focusNode('hook')">
+    <div class="legend-dot" style="background:var(--hook)"></div>Hook (lifecycle)
+  </div>
+  <div class="legend-item" onclick="focusNode('mcp')">
+    <div class="legend-dot" style="background:var(--mcp)"></div>MCP Server (protocol)
+  </div>
+  <div class="legend-item" onclick="focusNode('marketplace')">
+    <div class="legend-dot" style="background:var(--marketplace)"></div>Marketplace
+  </div>
+</div>
+
+<!-- Zoom controls -->
+<div id="controls">
+  <button class="ctrl-btn" onclick="zoom(1.2)" title="Zoom in">+</button>
+  <button class="ctrl-btn" onclick="zoom(0.8)" title="Zoom out">−</button>
+  <button class="ctrl-btn" onclick="resetView()" title="Reset view" style="font-size:12px;">⌂</button>
+</div>
+
+<script>
+// ── Panel data ────────────────────────────────────────────
+const details = {
+  plugin: {
+    color: 'var(--plugin)',
+    badge: '⬡ CONTAINER',
+    title: 'Plugin',
+    body: `A Plugin is the top-level distributable unit in Claude Code. It bundles any combination of Skills, Subagents, Slash Commands, Hooks, and MCP Servers into a single installable package — installed with <code>/plugin install name@marketplace</code>.`,
+    points: [
+      'Defined by a plugin.json manifest at its root',
+      'Namespaces all commands as /plugin-name:command',
+      'Installable from local path or marketplace URL',
+      'Supports both CLI and SDK (Agent SDK) loading',
+      'Version-controlled, shareable across teams',
+    ],
+    code: `my-plugin/\n├── .claude-plugin/\n│   └── plugin.json      <span class="cmt">← required</span>\n├── skills/\n├── agents/\n├── commands/\n├── hooks/\n│   └── hooks.json\n└── .mcp.json`,
+    related: ['skill','agent','command','hook','mcp','marketplace'],
+  },
+  skill: {
+    color: 'var(--skill)',
+    badge: '◎ AUTO-INVOKED',
+    title: 'Skill',
+    body: `Skills are markdown context files that Claude loads automatically based on description matching. When your task context aligns with a skill's description, it gets injected silently — like "always-on expertise" without manual invocation.`,
+    points: [
+      'Stored as SKILL.md inside skills/my-skill/',
+      'Activated when task description matches the skill',
+      'No user action required — runs in the background',
+      'Best for reusable expertise: coding styles, domain rules',
+      'Dramatically improves agent performance vs. long instructions',
+    ],
+    code: `<span class="cmt">--- skills/migration-guide/SKILL.md ---</span>\n<span class="kw">name:</span> migration-best-practices\n<span class="kw">description:</span> |\n  Database migration best practices.\n  <span class="str">Auto-applied when schema changes.</span>\n\n# Rollback Requirements\nAlways include DOWN migration...`,
+    related: ['plugin','agent'],
+  },
+  agent: {
+    color: 'var(--agent)',
+    badge: '◈ ORCHESTRATOR',
+    title: 'Subagent',
+    body: `Subagents are explicitly invoked via @agent-name or through the Task tool. They run multi-step workflows in isolated contexts — ideal for parallel work, specialized analysis, or long-running processes that shouldn't clutter the main conversation.`,
+    points: [
+      'Invoked explicitly: @agent-name or via Task tool',
+      'Runs in a separate, isolated context window',
+      'Ideal for parallelizing work across multiple specialists',
+      'Can itself invoke other agents or tools',
+      'Keep instruction files under 400 lines for best performance',
+    ],
+    code: `<span class="cmt">--- agents/code-reviewer.md ---</span>\n<span class="kw">name:</span> code-reviewer\n<span class="kw">description:</span> Reviews code for quality,\n  <span class="str">security and performance issues</span>\n\nYou are a meticulous code reviewer...\nFocus on: security first, then perf...`,
+    related: ['plugin','skill','hook'],
+  },
+  command: {
+    color: 'var(--command)',
+    badge: '/ TRIGGERED',
+    title: 'Slash Command',
+    body: `Slash commands are user-triggered markdown shortcuts for repeatable workflows. They're namespaced to their plugin (/plugin-name:command) to prevent conflicts. Think of them as "saved prompts" that orchestrate complex multi-step operations.`,
+    points: [
+      'Stored as commands/my-command.md inside the plugin',
+      'Invoked explicitly by the user: /plugin:command',
+      'Can reference agents, spawn tasks, set context',
+      'Namespaced to avoid cross-plugin conflicts',
+      'Ideal for deployment pipelines, PR reviews, test runs',
+    ],
+    code: `<span class="cmt">--- commands/deploy.md ---</span>\n<span class="kw">description:</span> Deploy to staging environment\n\n<span class="str">Steps:</span>\n1. Run @code-reviewer to check quality\n2. Execute tests via MCP shell tool\n3. Deploy if all checks pass\n4. Post status to Slack via MCP`,
+    related: ['plugin','agent','hook'],
+  },
+  hook: {
+    color: 'var(--hook)',
+    badge: '◉ LIFECYCLE',
+    title: 'Hook',
+    body: `Hooks are event handlers triggered at key moments in Claude's workflow. They enforce rules automatically, warn before risky actions, or inject context at session start — without requiring user intervention.`,
+    points: [
+      'PreToolUse — intercept before any tool execution',
+      'PostToolUse — react after tool completes',
+      'SessionStart — inject context at session beginning',
+      'Stop — intercept when Claude tries to end session',
+      'Receives JSON input via stdin; can block or allow actions',
+    ],
+    code: `<span class="cmt">--- hooks/hooks.json ---</span>\n{\n  <span class="str">"PreToolUse"</span>: [{\n    <span class="str">"matcher"</span>: <span class="str">"Write"</span>,\n    <span class="str">"hooks"</span>: [{\n      <span class="str">"type"</span>: <span class="str">"command"</span>,\n      <span class="str">"command"</span>: <span class="str">"./hooks/check-migration.sh"</span>\n    }]\n  }]\n}`,
+    related: ['plugin','command','agent'],
+  },
+  mcp: {
+    color: 'var(--mcp)',
+    badge: '⬡ PROTOCOL',
+    title: 'MCP Server',
+    body: `MCP (Model Context Protocol) servers are the universal adapter layer connecting Claude to external tools and data sources. When bundled in a plugin, they configure automatically — giving Claude native access to databases, GitHub, APIs, and more.`,
+    points: [
+      'Defined in .mcp.json at the plugin root',
+      'Exposes external capabilities as native Claude tools',
+      'Plugin installation auto-configures the MCP connection',
+      'Secure: uses same security protocols as standalone MCP',
+      'Examples: SQLite, GitHub, Linear, Dataverse, Rube',
+    ],
+    code: `<span class="cmt">--- .mcp.json ---</span>\n{\n  <span class="str">"mcpServers"</span>: {\n    <span class="str">"sqlite"</span>: {\n      <span class="str">"command"</span>: <span class="str">"uvx"</span>,\n      <span class="str">"args"</span>: [<span class="str">"mcp-server-sqlite"</span>,\n        <span class="str">"--db-path"</span>, <span class="str">"./dev.db"</span>]\n    }\n  }\n}`,
+    related: ['plugin','agent','command'],
+  },
+  marketplace: {
+    color: 'var(--marketplace)',
+    badge: '◎ DISTRIBUTION',
+    title: 'Marketplace',
+    body: `A Marketplace is a git repository that hosts and curates multiple plugins with discovery and installation tooling. Anyone can host one. Claude Code resolves plugins by marketplace name, enabling one-command installs.`,
+    points: [
+      'Any git repo structured as a marketplace qualifies',
+      'Add with: /plugin marketplace add [url] [alias]',
+      'Install from: /plugin install name@marketplace-alias',
+      'Official Anthropic marketplace via in-app submission',
+      'Team/repo-scoped marketplaces for internal distribution',
+    ],
+    code: `<span class="cmt"># Add a community marketplace</span>\n/plugin marketplace add \\\n  https://github.com/IndyDevDan/devtools \\\n  devtools\n\n<span class="cmt"># Browse and install</span>\n/plugin search devtools\n/plugin install pr-review@devtools`,
+    related: ['plugin'],
+  },
+  memory: {
+    color: '#9090b8',
+    badge: '◌ MEMORY',
+    title: 'CLAUDE.md',
+    body: `CLAUDE.md is the project memory file — always loaded at session start. It's not part of the plugin system per se, but it sits alongside it as the persistent context layer: project conventions, constraints, and shared knowledge that every agent session inherits.`,
+    points: [
+      'Automatically loaded at every session start',
+      'Not plugin-specific — project or user level',
+      'Sets coding standards, "don\'t commit without approval"',
+      'Works alongside skills for layered context injection',
+      'Can reference or extend skill instructions',
+    ],
+    code: `<span class="cmt">--- CLAUDE.md ---</span>\n<span class="str"># Project Context</span>\nThis is a compliance reporting app.\n\n<span class="str">## Rules</span>\n- Never commit without approval\n- Write tests first (TDD)\n- Keep DAX measures under 20 lines`,
+    related: ['skill','agent'],
+  },
+};
+
+// ── Pan & Zoom ────────────────────────────────────────────
+let scale = 0.7, panX = -300, panY = -100;
+let dragging = false, lastX = 0, lastY = 0;
+
+function applyTransform() {
+  document.getElementById('canvas').style.transform =
+    `translate(${panX}px, ${panY}px) scale(${scale})`;
+}
+
+const wrap = document.getElementById('canvas-wrap');
+wrap.addEventListener('mousedown', e => {
+  if (e.target.closest('.node')) return;
+  dragging = true; lastX = e.clientX; lastY = e.clientY;
+});
+window.addEventListener('mousemove', e => {
+  if (!dragging) return;
+  panX += e.clientX - lastX; panY += e.clientY - lastY;
+  lastX = e.clientX; lastY = e.clientY;
+  applyTransform();
+});
+window.addEventListener('mouseup', () => dragging = false);
+
+wrap.addEventListener('wheel', e => {
+  e.preventDefault();
+  const factor = e.deltaY < 0 ? 1.1 : 0.9;
+  scale = Math.min(2, Math.max(0.3, scale * factor));
+  applyTransform();
+}, { passive: false });
+
+function zoom(f) {
+  scale = Math.min(2, Math.max(0.3, scale * f));
+  applyTransform();
+}
+function resetView() {
+  scale = 0.7; panX = -300; panY = -100;
+  applyTransform();
+}
+applyTransform();
+
+// ── Focus node ────────────────────────────────────────────
+function focusNode(id) {
+  const el = document.getElementById('n-' + id);
+  if (!el) return;
+  const cx = parseFloat(el.dataset.cx || el.dataset.x) + 160;
+  const cy = parseFloat(el.dataset.cy || el.dataset.y) + 100;
+  const ww = wrap.clientWidth, wh = wrap.clientHeight - 65;
+  scale = 1;
+  panX = ww / 2 - cx * scale;
+  panY = wh / 2 - cy * scale;
+  applyTransform();
+  openPanel(id);
+}
+
+// ── Panel ─────────────────────────────────────────────────
+function openPanel(id) {
+  const d = details[id];
+  if (!d) return;
+  const panel = document.getElementById('panel');
+  const badge = document.getElementById('panel-badge');
+  const title = document.getElementById('panel-title');
+  const body = document.getElementById('panel-body');
+  const det = document.getElementById('panel-details');
+
+  badge.textContent = d.badge;
+  badge.style.cssText = `background: rgba(0,0,0,.3); color: ${d.color}; border: 1px solid ${d.color}30;`;
+  title.textContent = d.title;
+  title.style.color = d.color;
+  body.innerHTML = d.body;
+
+  det.innerHTML = `
+    <div class="panel-section-title">Key Facts</div>
+    <ul class="panel-list">
+      ${d.points.map(p => `<li>${p}</li>`).join('')}
+    </ul>
+    <div class="panel-section-title">Structure / Example</div>
+    <div class="panel-code">${d.code}</div>
+    ${d.related ? `
+    <div class="panel-section-title">Related Concepts</div>
+    <div class="related-nodes">
+      ${d.related.map(r => `<span class="related-pill" style="color:${details[r]?.color || '#6b6b90'}" onclick="focusNode('${r}')">${details[r]?.title || r}</span>`).join('')}
+    </div>` : ''}
+  `;
+
+  panel.classList.add('open');
+}
+
+document.getElementById('panel-close').onclick = () => {
+  document.getElementById('panel').classList.remove('open');
+};
+
+// Node click
+document.querySelectorAll('.node').forEach(n => {
+  n.addEventListener('click', () => {
+    const id = n.dataset.id;
+    if (id) openPanel(id);
+  });
+});
+
+// ── Draw connections ──────────────────────────────────────
+const conns = [
+  // Plugin contains everything (thick solid)
+  { from: 'plugin', to: 'skill',   color: 'var(--skill)',   dash: false, label: 'contains' },
+  { from: 'plugin', to: 'agent',   color: 'var(--agent)',   dash: false, label: 'contains' },
+  { from: 'plugin', to: 'command', color: 'var(--command)', dash: false, label: 'contains' },
+  { from: 'plugin', to: 'hook',    color: 'var(--hook)',    dash: false, label: 'contains' },
+  { from: 'plugin', to: 'mcp',     color: 'var(--mcp)',     dash: false, label: 'contains' },
+  // Marketplace distributes plugins
+  { from: 'marketplace', to: 'plugin', color: 'var(--marketplace)', dash: true, label: 'distributes' },
+  // Skill feeds Agent context
+  { from: 'skill', to: 'agent',    color: 'var(--skill)',   dash: true, label: 'informs' },
+  // Agent uses MCP
+  { from: 'agent', to: 'mcp',      color: 'var(--mcp)',     dash: true, label: 'calls' },
+  // Command invokes Agent
+  { from: 'command', to: 'agent',  color: 'var(--command)', dash: true, label: 'invokes' },
+  // Hook guards Agent/Command
+  { from: 'hook', to: 'agent',     color: 'var(--hook)',    dash: true, label: 'intercepts' },
+  // Memory feeds skill/agent
+  { from: 'memory', to: 'skill',   color: '#3a3a55',        dash: true, label: 'layers with' },
+  { from: 'memory', to: 'agent',   color: '#3a3a55',        dash: true, label: 'context' },
+];
+
+function getCx(id) {
+  const el = document.getElementById('n-' + id);
+  if (!el) return {x:0,y:0};
+  return { x: parseFloat(el.dataset.cx), y: parseFloat(el.dataset.cy) };
+}
+
+const svg = document.getElementById('connections');
+
+function drawConnections() {
+  svg.innerHTML = '';
+  conns.forEach(c => {
+    const a = getCx(c.from), b = getCx(c.to);
+    if (!a.x || !b.x) return;
+
+    // Curved path
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const len = Math.sqrt(dx*dx + dy*dy);
+    const cx1 = a.x + dx * 0.35 + (dy/len) * 30;
+    const cy1 = a.y + dy * 0.35 - (dx/len) * 30;
+    const cx2 = a.x + dx * 0.65 + (dy/len) * 30;
+    const cy2 = a.y + dy * 0.65 - (dx/len) * 30;
+
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', `M ${a.x} ${a.y} C ${cx1} ${cy1} ${cx2} ${cy2} ${b.x} ${b.y}`);
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', c.color);
+    path.setAttribute('stroke-width', c.dash ? '1.5' : '2.5');
+    path.setAttribute('opacity', '0.5');
+    if (c.dash) {
+      path.setAttribute('stroke-dasharray', '6 4');
+      path.setAttribute('class', 'conn-line');
+    }
+
+    // Arrow marker
+    const markerId = `m-${Math.random().toString(36).slice(2)}`;
+    const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+    const marker = document.createElementNS('http://www.w3.org/2000/svg', 'marker');
+    marker.setAttribute('id', markerId);
+    marker.setAttribute('markerWidth', '8');
+    marker.setAttribute('markerHeight', '8');
+    marker.setAttribute('refX', '6');
+    marker.setAttribute('refY', '3');
+    marker.setAttribute('orient', 'auto');
+    const arrow = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    arrow.setAttribute('d', 'M0,0 L6,3 L0,6 Z');
+    arrow.setAttribute('fill', c.color);
+    arrow.setAttribute('opacity', '0.7');
+    marker.appendChild(arrow);
+    defs.appendChild(marker);
+    svg.appendChild(defs);
+    path.setAttribute('marker-end', `url(#${markerId})`);
+
+    // Label
+    const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    text.setAttribute('x', mx + (dy/len)*18);
+    text.setAttribute('y', my - (dx/len)*18);
+    text.setAttribute('text-anchor', 'middle');
+    text.setAttribute('font-family', 'JetBrains Mono, monospace');
+    text.setAttribute('font-size', '9');
+    text.setAttribute('fill', c.color);
+    text.setAttribute('opacity', '0.5');
+    text.setAttribute('letter-spacing', '0.05em');
+    text.textContent = c.label;
+
+    svg.appendChild(path);
+    svg.appendChild(text);
+  });
+}
+
+// Set cx/cy data attrs from DOM positions for nodes that don't have them preset
+document.querySelectorAll('.node').forEach(n => {
+  if (!n.dataset.cx) {
+    const l = parseFloat(n.style.left);
+    const t = parseFloat(n.style.top);
+    n.dataset.cx = l + 150;
+    n.dataset.cy = t + 100;
+  }
+});
+
+drawConnections();
+
+// Open panel on first load
+setTimeout(() => openPanel('plugin'), 800);
+</script>
+</body>
+</html>
